@@ -15,7 +15,7 @@ For each item, the first of these that applies wins:
    - **Quest items are judged by a quest database** (`QuestData.lua`, built from [QuestieDB](https://github.com/Questie/QuestieDB)'s Forever data). For each item it knows which quests need it, hand it out, or are started by it. It ignores quests your race or class can't take, then checks the rest against your quest log and your turned-in quests:
      - A quest in your log needs it → **Keep** ("Needed for Gahz'ridian (48)"), or "Handed out by …" if the quest only gave it to you.
      - That quest is gray, or N+ levels below you → **Flag**.
-     - Every quest it belongs to is turned in, and none is repeatable → **Toss** ("Quest done: …"). This is the only way a quest item gets tossed automatically.
+     - Every quest it belongs to is turned in, and none is repeatable → **Toss** ("Quest done: …") for plain leftover drops. Items handed out by a quest (`sourceItemId`), quest tools, items with a `Use:` effect, unique non-starters, rare+ items, tradeable starters, and items with unfinished chain follow-ups stay **Flag** so you never lose a quest-chain item (like the Onyxia attunement's Amulet of Draconic Subversion).
      - A quest it belongs to is neither in your log nor done → **Flag**: "not in your log yet", or "low-level".
      - A quest starter you can trade, like a Craftsman's Writ → **Flag** ("sell or give it away"). The agent may toss these.
      - Only other races or classes can do its quests → **Flag**. The agent may toss these.
@@ -39,7 +39,7 @@ For each item, the first of these that applies wins:
 
 ## Cleaning up
 
-- **After a turn-in or abandon**, a small window lists only that quest's leftovers, each with Delete and Keep buttons. Items another quest still needs don't show up. You can turn this off in Options.
+- **After a turn-in or abandon**, a small window lists only that quest's safe leftover drops, each with Delete and Keep buttons. Handed-out items, usable/unique/rare+ items, and items another quest still needs stay off the list. You can turn this off in Options.
 - **Sell tossed** (at a vendor): sells up to 12 stacks per click, so they all stay in buyback.
 - **Auto-sell** (Options, off by default): does the same when a vendor opens, but only for tosses from the rules or from you, never ones the agent alone decided.
 - **Delete next**: deletes one tossed stack per click, starting with items that have no vendor value, then the cheapest. WoW only lets addons delete items on a click or key press. Rare and better items are never deleted this way; use a row's Delete button for those.

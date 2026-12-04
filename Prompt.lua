@@ -11,7 +11,7 @@ ns.Prompt = Prompt
 
 local WIDTH, ROW_HEIGHT, MAX_ROWS = 460, 26, 8
 local frame
-local entries = {} -- { itemID, questTitle }
+local entries = {} -- { itemID, questID, done }
 local header = ""
 
 local function buildRow(index)
@@ -75,14 +75,15 @@ local function build()
     frame:HookScript("OnHide", function() wipe(entries) end)
 end
 
--- Items still in your bags, still linked to one of the quests, and not
--- needed by anything else (Packrat says toss or flag).
+-- Items still in your bags that are genuinely leftover from one of the
+-- removed quests (never handed-out tools, chain items, rare+, or items
+-- another quest still needs).
 local function current()
     local list = {}
     for _, entry in ipairs(entries) do
         local item = ns.byID[entry.itemID]
         local status = item and ns.statuses[item.id]
-        if status and (status.action == "toss" or status.action == "flag") and status.source ~= "protected" then
+        if ns.Rules.IsQuestLeftover(item, status, entry.questID, entry.done, ns.db.protected) then
             list[#list + 1] = { item = item, status = status }
         end
     end
@@ -129,23 +130,29 @@ function Prompt.QuestsLeft(removed)
         return
     end
     -- The game removes quest items and flags the quest completed a moment
-    -- after the log changes; judge once that has settled.
+    -- after the log changes; rescan quests too so an immediately accepted
+    -- follow-up is in the log before we judge.
     C_Timer.After(1.5, function()
-        ns.Rescan()
+        ns.Rescan(true)
+        if not (frame and frame:IsShown()) then
+            wipe(entries)
+        end
         local found, labels = {}, {}
+        for _, entry in ipairs(entries) do
+            found[entry.itemID] = true
+        end
         for _, quest in ipairs(removed) do
             local done = ns.IsQuestDone(quest.id)
             labels[#labels + 1] = (done and "Turned in: " or "Abandoned: ") .. Theme.Hex(Theme.accent) .. (quest.title or ("quest " .. quest.id)) .. "|r"
             for _, item in ipairs(ns.items) do
-                for _, link in ipairs(item.questLinks or {}) do
-                    if link.id == quest.id and not found[item.id] then
-                        found[item.id] = true
-                        entries[#entries + 1] = { itemID = item.id }
-                    end
+                if not found[item.id] and ns.Rules.IsQuestLeftover(item, ns.statuses[item.id], quest.id, done, ns.db.protected) then
+                    found[item.id] = true
+                    entries[#entries + 1] = { itemID = item.id, questID = quest.id, done = done }
                 end
             end
         end
         if #current() == 0 then
+            wipe(entries)
             return
         end
         if not frame then

@@ -506,6 +506,10 @@ end
 -- Deletes one stack. WoW only allows this from a click or key press, so it's
 -- one stack per click.
 function ns.DeleteSlot(item, slot)
+    if ns.IsProtected(item.id) then
+        ns.Print((item.link or item.name) .. " is on your never-toss list.")
+        return false
+    end
     if GetCursorInfo() then
         ns.Print("Your cursor is holding something; put it down first.")
         return false

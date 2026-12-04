@@ -9,11 +9,11 @@ Made for **WoW Forever** and **Classic Era**.
 Packrat ships with a quest database of about 4,000 quests, built from QuestieDB's Forever data. For every quest item it knows which quests **need** it, **hand it out** or are **started** by it. It checks those quests against your quest log and the quests you've already turned in:
 
 - **Keep:** a quest in your log needs it ("Needed for Gahz'ridian (48)").
-- **Flag:** the quest has gone gray, or you haven't picked it up yet.
-- **Toss:** every quest it belongs to is turned in ("Quest done: Hippogryph Muisek").
+- **Flag:** the quest has gone gray, you haven't picked it up yet, or it's a handed-out/usable/unique/rare+/chain item that a follow-up quest may still need.
+- **Toss:** plain leftover drops once every quest they belong to is turned in ("Quest done: …").
 - Quests your race or class can't take are ignored, so Alliance turn-ins don't keep junk in a Horde bag.
 
-**After you turn in or abandon a quest**, a small window pops up listing just that quest's leftovers, each with a Delete button.
+**After you turn in or abandon a quest**, a small window pops up listing only that quest's safe leftover drops, each with a Delete button. Handed-out items, usable/unique/rare+ items, and items another quest still needs stay off the list.
 
 ## Ask an AI agent about the rest
 

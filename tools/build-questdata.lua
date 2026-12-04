@@ -37,9 +37,10 @@ RACE.ALL_ALLIANCE = RACE.HUMAN + RACE.DWARF + RACE.NIGHT_ELF + RACE.GNOME + RACE
 RACE.ALL_HORDE = RACE.ORC + RACE.UNDEAD + RACE.TAUREN + RACE.TROLL + RACE.SKYBORNE_HORDE
 local CLASS = { WARRIOR = 1, PALADIN = 2, HUNTER = 4, ROGUE = 8, PRIEST = 16, SHAMAN = 64, MAGE = 128, WARLOCK = 256,
     DRUID = 1024, ALL_CLASSES = 1503 }
+local SPECIAL_FLAGS = { REPEATABLE = 1 }
 
 local QuestieDB = {
-    raceKeys = enum(RACE), classKeys = enum(CLASS), sortKeys = zeroEnum(), specialFlags = zeroEnum(),
+    raceKeys = enum(RACE), classKeys = enum(CLASS), sortKeys = zeroEnum(), specialFlags = enum(SPECIAL_FLAGS),
     factionIDs = zeroEnum(), itemClasses = zeroEnum(), npcRanks = zeroEnum(), npcFlags = zeroEnum(),
 }
 local modules = {
@@ -173,8 +174,11 @@ end
 
 local QUEST_SCALARS = { [Q.name] = "string", [Q.questLevel] = "number", [Q.sourceItemId] = "number", [Q.specialFlags] = "number",
     [Q.requiredRaces] = "number", [Q.requiredClasses] = "number" }
+if Q.nextQuestInChain then QUEST_SCALARS[Q.nextQuestInChain] = "number" end
 local QUEST_GROUPED = { [Q.startedBy] = true, [Q.objectives] = true }
 local QUEST_LISTS = { [Q.requiredSourceItems] = true }
+if Q.preQuestSingle then QUEST_LISTS[Q.preQuestSingle] = true end
+if Q.preQuestGroup then QUEST_LISTS[Q.preQuestGroup] = true end
 
 local function applyQuest(id, fix)
     local row = quests[id] or {}
@@ -238,9 +242,11 @@ applyLayer("foreverItemFixes.lua", "ForeverItemFixes", "Load", applyItem)
 
 -- Item -> quest links ---------------------------------------------------------
 
--- uses: the quest needs the item (objective or required source item).
--- given: the quest only hands it out when you accept it.
-local uses, given, starts, usedQuests = {}, {}, {}, {}
+-- uses: the quest collects the item as an objective.
+-- tools: requiredSourceItems (keys, summoners, tools needed during the quest).
+-- given: the quest hands it out when you accept it (sourceItemId).
+-- starts: quest(s) started by the item.
+local uses, tools, given, starts, usedQuests = {}, {}, {}, {}, {}
 local function link(map, itemID, questID)
     if type(itemID) ~= "number" or itemID <= 0 then return end
     map[itemID] = map[itemID] or {}
@@ -255,26 +261,76 @@ for questID, row in pairs(quests) do
             link(uses, rowKey(objective), questID)
         end
         for _, itemID in ipairs(type(row[Q.requiredSourceItems]) == "table" and row[Q.requiredSourceItems] or {}) do
-            link(uses, itemID, questID)
+            if not (uses[itemID] and contains(uses[itemID], questID)) then
+                link(tools, itemID, questID)
+            end
         end
         local source = row[Q.sourceItemId]
-        if type(source) == "number" and not (uses[source] and contains(uses[source], questID)) then
+        if type(source) == "number"
+            and not (uses[source] and contains(uses[source], questID))
+            and not (tools[source] and contains(tools[source], questID)) then
             link(given, source, questID)
         end
         local startedBy = row[Q.startedBy]
         for _, itemID in ipairs(type(startedBy) == "table" and type(startedBy[3]) == "table" and startedBy[3] or {}) do
-            if type(itemID) == "number" then
-                starts[itemID] = starts[itemID] or questID
-                usedQuests[questID] = true
-            end
+            link(starts, itemID, questID)
         end
     end
 end
 for itemID, row in pairs(items) do
     local questID = row[I.startQuest]
     if type(questID) == "number" and quests[questID] and type(quests[questID][Q.name]) == "string" then
-        starts[itemID] = starts[itemID] or questID
-        usedQuests[questID] = true
+        link(starts, itemID, questID)
+    end
+end
+
+-- Chain follow-ups: questID -> list of immediate next quests in its chain,
+-- derived from nextQuestInChain, preQuestSingle, and preQuestGroup.
+local allFollowUps = {}
+local function addFollowUp(prevID, nextID)
+    if type(prevID) ~= "number" or prevID <= 0 or type(nextID) ~= "number" or nextID <= 0 or prevID == nextID then
+        return
+    end
+    if not (quests[nextID] and type(quests[nextID][Q.name]) == "string") then
+        return
+    end
+    allFollowUps[prevID] = allFollowUps[prevID] or {}
+    if not contains(allFollowUps[prevID], nextID) then
+        table.insert(allFollowUps[prevID], nextID)
+    end
+end
+for questID, row in pairs(quests) do
+    if type(row[Q.name]) == "string" then
+        if Q.nextQuestInChain then
+            addFollowUp(questID, row[Q.nextQuestInChain])
+        end
+        if Q.preQuestSingle and type(row[Q.preQuestSingle]) == "table" then
+            for _, prevID in ipairs(row[Q.preQuestSingle]) do
+                addFollowUp(prevID, questID)
+            end
+        end
+        if Q.preQuestGroup and type(row[Q.preQuestGroup]) == "table" then
+            for _, prevID in ipairs(row[Q.preQuestGroup]) do
+                addFollowUp(prevID, questID)
+            end
+        end
+    end
+end
+local followUps = {}
+local queue = {}
+for qid in pairs(usedQuests) do queue[#queue + 1] = qid end
+local head = 1
+while head <= #queue do
+    local qid = queue[head]
+    head = head + 1
+    if allFollowUps[qid] and not followUps[qid] then
+        followUps[qid] = allFollowUps[qid]
+        for _, nextID in ipairs(followUps[qid]) do
+            if not usedQuests[nextID] then
+                usedQuests[nextID] = true
+                queue[#queue + 1] = nextID
+            end
+        end
     end
 end
 
@@ -316,13 +372,22 @@ for _, id in ipairs(sortedKeys(usedQuests)) do
     nQuests = nQuests + 1
 end
 w("},")
-w("-- [itemID] = { questIDs that need or hand out this item }")
+w("-- [itemID] = { questIDs that collect this item as an objective }")
 w("uses = {")
 local nUses = 0
 for _, id in ipairs(sortedKeys(uses)) do
     table.sort(uses[id])
     w(string.format("[%d]={%s},", id, table.concat(uses[id], ",")))
     nUses = nUses + 1
+end
+w("},")
+w("-- [itemID] = { questIDs that require this item as a tool / source item }")
+w("tools = {")
+local nTools = 0
+for _, id in ipairs(sortedKeys(tools)) do
+    table.sort(tools[id])
+    w(string.format("[%d]={%s},", id, table.concat(tools[id], ",")))
+    nTools = nTools + 1
 end
 w("},")
 w("-- [itemID] = { questIDs that only hand out this item when accepted }")
@@ -334,14 +399,29 @@ for _, id in ipairs(sortedKeys(given)) do
     nGiven = nGiven + 1
 end
 w("},")
-w("-- [itemID] = questID this item starts")
+w("-- [itemID] = questID or { questIDs } this item starts")
 w("starts = {")
 local nStarts = 0
 for _, id in ipairs(sortedKeys(starts)) do
-    w(string.format("[%d]=%d,", id, starts[id]))
+    table.sort(starts[id])
+    if #starts[id] == 1 then
+        w(string.format("[%d]=%d,", id, starts[id][1]))
+    else
+        w(string.format("[%d]={%s},", id, table.concat(starts[id], ",")))
+    end
     nStarts = nStarts + 1
+end
+w("},")
+w("-- [questID] = { immediate follow-up questIDs in its chain }")
+w("followUps = {")
+local nFollow = 0
+for _, id in ipairs(sortedKeys(followUps)) do
+    table.sort(followUps[id])
+    w(string.format("[%d]={%s},", id, table.concat(followUps[id], ",")))
+    nFollow = nFollow + 1
 end
 w("},")
 w("}")
 io.write(table.concat(out, "\n"), "\n")
-io.stderr:write(string.format("%d quests, %d needed-item links, %d handed-out items, %d quest starters\n", nQuests, nUses, nGiven, nStarts))
+io.stderr:write(string.format("%d quests, %d objective items, %d tool items, %d handed-out items, %d quest starters, %d chains\n",
+    nQuests, nUses, nTools, nGiven, nStarts, nFollow))

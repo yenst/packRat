@@ -268,10 +268,103 @@ test("quests your race or class can't take are ignored", function()
         "agent may toss items only other factions can use")
 end)
 
-test("items a quest only handed out say so", function()
-    local r = Rules.Judge(qitem(93, "Old Letter"), ctx2())
-    eq(r.action, "toss")
+test("items a quest only handed out are flagged, never auto-tossed", function()
+    local old = qitem(93, "Old Letter")
+    local r = Rules.Judge(old, ctx2())
+    eq(r.action, "flag")
+    eq(r.givenDone, true)
     assert(r.reason:find("Handed out"), r.reason)
+    local s = Rules.Status(old, { action = "toss", reason = "done", source = "agent" }, ctx2())
+    eq(s.action, "flag", "agent toss on handed-out quest item stays flagged")
+end)
+
+test("onyxia chain: Amulet of Draconic Subversion is never auto-tossed after Emberstrife", function()
+    local data = {}
+    assert(loadfile("QuestData.lua"))("packRat", data)
+    local amulet = qitem(16787, "Amulet of Draconic Subversion", {
+        unique = true,
+        useText = "Wear the Amulet of Draconic Subversion to disguise yourself as a Dragonkin.",
+    })
+    -- While Emberstrife (6570) is in the log: keep
+    local inLog = ctx(60, {
+        quests = { [6570] = { id = 6570, title = "Emberstrife", level = 60 } },
+        greenRange = 12, db = data.QuestData, raceBit = HORDE_UNDEAD, classBit = PALADIN_BIT,
+        isDone = function() return false end,
+    })
+    eq(Rules.Judge(amulet, inLog).action, "keep", "kept while Emberstrife is active")
+    -- After Emberstrife (6570) is turned in: flag, NEVER toss, and agent cannot toss it
+    local afterEmberstrife = ctx(60, {
+        quests = {}, greenRange = 12, db = data.QuestData, raceBit = HORDE_UNDEAD, classBit = PALADIN_BIT,
+        isDone = function(id) return id == 6570 end,
+    })
+    local r = Rules.Judge(amulet, afterEmberstrife)
+    eq(r.action, "flag", "flagged after Emberstrife turn-in")
+    eq(r.givenDone, true)
+    local agent = Rules.Status(amulet, { action = "toss", reason = "done", source = "agent" }, afterEmberstrife)
+    eq(agent.action, "flag", "agent cannot toss Amulet of Draconic Subversion")
+    eq(Rules.IsQuestLeftover(amulet, agent, 6570, true), false, "never shown in turn-in leftovers prompt")
+end)
+
+test("done quest safeguards: rare+, usable, unique non-starters, tradeable, tools and open chains stay flagged", function()
+    local chainDB = {
+        quests = {
+            [100] = { "Step One", 60 }, [101] = { "Step Two", 60 }, [102] = { "Solo Quest", 60 },
+            [103] = { "Alliance Start", 60, 0, ALLIANCE }, [104] = { "Horde Start", 60, 0, HORDE },
+        },
+        uses = { [200] = { 100 }, [201] = { 102 }, [202] = { 102 }, [203] = { 102 }, [204] = { 102 } },
+        tools = { [205] = { 102 } },
+        starts = { [206] = { 103, 104 }, [207] = 102 },
+        followUps = { [100] = { 101 } },
+    }
+    local doneSet = { [100] = true, [102] = true }
+    local c = ctx(60, {
+        quests = {}, greenRange = 12, db = chainDB, raceBit = HORDE_UNDEAD, classBit = PALADIN_BIT,
+        isDone = function(id) return doneSet[id] == true end,
+    })
+    local chainItem = qitem(200, "Chain Token")
+    eq(Rules.Judge(chainItem, c).action, "flag", "open follow-up flags chain item")
+    eq(Rules.Judge(chainItem, c).chainOpen, true)
+    doneSet[101] = true
+    eq(Rules.Judge(chainItem, c).action, "toss", "chain item tossable once follow-ups are done")
+
+    eq(Rules.Judge(qitem(201, "Epic Shard", { quality = 4 }), c).action, "flag", "rare+ quest item stays flagged")
+    eq(Rules.Judge(qitem(202, "Magic Flute", { useText = "Play a tune." }), c).action, "flag", "usable quest item stays flagged")
+    eq(Rules.Judge(qitem(203, "Unique Key", { unique = true }), c).action, "flag", "unique non-starter stays flagged")
+    eq(Rules.Judge(qitem(204, "Plain Pelt"), c).action, "toss", "plain leftover drop still tosses")
+    eq(Rules.Judge(qitem(205, "Summoning Bell"), c).action, "flag", "tool for done quest stays flagged")
+    eq(Rules.Judge(qitem(206, "Dual Starter", { startsQuest = true }), c).action, "flag", "multi-quest starter finds Horde quest")
+    eq(Rules.Judge(qitem(206, "Dual Starter", { startsQuest = true }), c).startsOpen, true)
+    eq(Rules.Judge(qitem(207, "BoE Beacon", { startsQuest = true, questItem = false, bound = false }), c).action, "flag", "tradeable starter of done quest stays flagged")
+    eq(Rules.Judge(qitem(207, "BoE Beacon", { startsQuest = true, questItem = false, bound = false }), c).tradeable, true)
+    eq(Rules.Judge(qitem(207, "Bound Starter", { startsQuest = true, unique = true, bound = true }), c).action, "toss", "unique bound starter of done quest still tosses")
+end)
+
+test("quest leftovers prompt: only safe drops on turn-in and exclusive drops on abandon", function()
+    local c = dbctx()
+    local pelt = qitem(61, "Old Token")
+    local peltStatus = Rules.Status(pelt, nil, c)
+    eq(Rules.IsQuestLeftover(pelt, peltStatus, 50, true), true, "done plain drop shown on turn-in")
+
+    local shared = qitem(66, "Shared Token") -- uses 50 (done) and 51 (open)
+    local sharedStatus = Rules.Status(shared, nil, c)
+    eq(sharedStatus.action, "flag")
+    eq(Rules.IsQuestLeftover(shared, sharedStatus, 50, true), false, "item needed by another open quest never shown on turn-in")
+    eq(Rules.IsQuestLeftover(shared, sharedStatus, 51, false), true, "abandoning the only remaining open quest shows plain drop")
+
+    -- Shared item with TWO open quests: abandoning one must not offer deletion
+    local openOnlyDB = { quests = { [51] = { "Q1", 40 }, [52] = { "Q2", 40 } }, uses = { [67] = { 51, 52 } }, starts = {} }
+    local oc = ctx(40, { quests = {}, greenRange = 8, db = openOnlyDB, isDone = function() return false end })
+    local bothOpen = qitem(67, "Chain Drop")
+    local bothStatus = Rules.Status(bothOpen, nil, oc)
+    eq(Rules.IsQuestLeftover(bothOpen, bothStatus, 51, false), false, "abandoning one quest does not delete item needed by another open quest")
+
+    local singleOpen = qitem(62, "Future Drop") -- only quest 51 (open)
+    local singleStatus = Rules.Status(singleOpen, nil, c)
+    eq(Rules.IsQuestLeftover(singleOpen, singleStatus, 51, false), true, "abandoning sole quest shows plain drop")
+    local usableOpen = qitem(62, "Future Tool", { useText = "Do a thing." })
+    eq(Rules.IsQuestLeftover(usableOpen, Rules.Status(usableOpen, nil, c), 51, false), false, "usable item never shown in prompt")
+    local rareOpen = qitem(62, "Rare Drop", { quality = 3 })
+    eq(Rules.IsQuestLeftover(rareOpen, Rules.Status(rareOpen, nil, c), 51, false), false, "rare+ item never shown in prompt")
 end)
 
 test("tradeable quest starters: flagged, but agent may toss them", function()
@@ -303,6 +396,10 @@ test("gear the class can never use", function()
     eq(Rules.Judge(mail, ctx2()), nil, "paladins wear mail")
     local robe = item(98, "Mage Robe", { quests = {}, equipLoc = "INVTYPE_CHEST", classID = 4, subClassID = 1, bound = true, classes = { MAGE = true } })
     eq(Rules.Judge(robe, ctx2()).action, "toss", "class-restricted")
+    local polearm = item(99, "Halberd", { quests = {}, equipLoc = "INVTYPE_2HWEAPON", classID = 2, subClassID = 6, bound = true })
+    eq(Rules.Judge(polearm, ctx2()), nil, "paladins can train polearms")
+    local mallet = item(9240, "Mallet of Zul'Farrak", { quests = {}, equipLoc = "INVTYPE_WEAPON", classID = 2, subClassID = 4, bound = true })
+    eq(Rules.Judge(mallet, ctx(50, { class = "MAGE" })), nil, "Mallet of Zul'Farrak is exempt on mages")
 end)
 
 test("the never-toss list beats everything and blocks selling and deleting", function()

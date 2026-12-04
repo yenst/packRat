@@ -87,9 +87,10 @@ function Rules.Eligible(dbQuest, ctx)
 end
 
 -- Every quest the item belongs to, from the quest database (needs it, hands
--- it out, or is started by it) and from name matches in your quest log.
--- Quests your race or class can't take are left out unless they're in your log.
--- Returns a list of { id, title, level, inLog, done, repeatable, starts, given }.
+-- it out, uses it as a tool, or is started by it) and from name matches in
+-- your quest log. Quests your race or class can't take are left out unless
+-- they're in your log.
+-- Returns a list of { id, title, level, inLog, done, repeatable, starts, given, tool }.
 function Rules.QuestLinks(item, ctx)
     local links, seen = {}, {}
     local db = ctx.db
@@ -97,7 +98,14 @@ function Rules.QuestLinks(item, ctx)
         local link = seen[questID]
         if link then
             if role == "starts" then link.starts = true end
-            if role == "uses" then link.given = false end
+            if role == "uses" then
+                link.given = false
+                link.tool = false
+            end
+            if role == "tool" and link.given then
+                link.given = false
+                link.tool = true
+            end
             return
         end
         local logQuest = ctx.quests[questID]
@@ -113,6 +121,7 @@ function Rules.QuestLinks(item, ctx)
             repeatable = dbQuest and dbQuest[3] == 1 or false,
             starts = role == "starts",
             given = role == "given",
+            tool = role == "tool",
         }
         link.done = not link.inLog and ctx.isDone ~= nil and ctx.isDone(questID) or false
         seen[questID] = link
@@ -123,13 +132,27 @@ function Rules.QuestLinks(item, ctx)
         for _, questID in ipairs(db.uses[item.id] or {}) do
             add(questID, "uses")
         end
+        for _, questID in ipairs(db.tools and db.tools[item.id] or {}) do
+            add(questID, "tool")
+        end
         for _, questID in ipairs(db.given and db.given[item.id] or {}) do
             add(questID, "given")
         end
-        if db.starts[item.id] then
-            add(db.starts[item.id], "starts")
+        local starts = db.starts and db.starts[item.id]
+        if type(starts) == "table" then
+            for _, questID in ipairs(starts) do
+                add(questID, "starts")
+            end
+        elseif starts then
+            add(starts, "starts")
         end
-        known = db.uses[item.id] ~= nil or db.starts[item.id] ~= nil or (db.given ~= nil and db.given[item.id] ~= nil)
+        known = db.uses[item.id] ~= nil
+            or (db.tools ~= nil and db.tools[item.id] ~= nil)
+            or (db.given ~= nil and db.given[item.id] ~= nil)
+            or starts ~= nil
+    end
+    if item.startsQuestID then
+        add(item.startsQuestID, "starts")
     end
     for _, questID in ipairs(item.quests or {}) do
         add(questID, "uses")
@@ -139,6 +162,56 @@ end
 
 local function isLow(link, ctx)
     return Rules.IsLowQuest(link, ctx.level, ctx.gap, ctx.greenRange)
+end
+
+-- Returns an eligible follow-up quest reachable from db.followUps that is
+-- still in the log or not yet completed, or nil. Protects chain items needed
+-- by later steps even across multiple hops.
+local function findOpenFollowUp(links, ctx)
+    local followUps = ctx.db and ctx.db.followUps
+    if not followUps then
+        return nil
+    end
+    local quests = ctx.db.quests
+    local queue, visited = {}, {}
+    for _, link in ipairs(links) do
+        if not link.starts then
+            visited[link.id] = true
+            for _, nextID in ipairs(followUps[link.id] or {}) do
+                if not visited[nextID] then
+                    visited[nextID] = true
+                    queue[#queue + 1] = nextID
+                end
+            end
+        end
+    end
+    local head = 1
+    while head <= #queue do
+        local nextID = queue[head]
+        head = head + 1
+        local logQuest = ctx.quests[nextID]
+        local dbQuest = quests and quests[nextID]
+        if logQuest then
+            return { id = nextID, title = logQuest.title, level = logQuest.level }
+        elseif not dbQuest or Rules.Eligible(dbQuest, ctx) then
+            local repeatable = dbQuest and dbQuest[3] == 1 or false
+            local done = ctx.isDone ~= nil and ctx.isDone(nextID) or false
+            if not done or repeatable then
+                return {
+                    id = nextID,
+                    title = dbQuest and dbQuest[1] or ("quest " .. nextID),
+                    level = dbQuest and dbQuest[2] or 0,
+                }
+            end
+            for _, hopID in ipairs(followUps[nextID] or {}) do
+                if not visited[hopID] then
+                    visited[hopID] = true
+                    queue[#queue + 1] = hopID
+                end
+            end
+        end
+    end
+    return nil
 end
 
 -- The quest part of the rules. Returns a judgement or nil when the item has
@@ -165,7 +238,7 @@ local function judgeQuests(item, ctx)
     end
     -- Only quest-type items are judged by the quests they belong to; a stack
     -- of cloth that some old quest asked for is not junk because of it.
-    local questish = item.questItem or item.startsQuest or (ctx.db and ctx.db.starts[item.id] ~= nil)
+    local questish = item.questItem or item.startsQuest or (ctx.db and ctx.db.starts and ctx.db.starts[item.id] ~= nil)
     if not (known and questish) then
         if item.questItem then
             return { action = "flag", reason = "Quest item Packrat has no quest data for" }
@@ -182,6 +255,7 @@ local function judgeQuests(item, ctx)
             openLow = openLow and isLow(link, ctx)
         end
     end
+    local tradeable = not item.bound and not item.questItem
     if #open == 0 then
         if #links == 0 then
             return { action = "flag", reason = "Its quests are for another race or class", otherFaction = true }
@@ -190,14 +264,66 @@ local function judgeQuests(item, ctx)
         for i = 1, math.min(2, #links) do
             names[#names + 1] = links[i].title
         end
-        local verb = links[1].given and "Handed out by a done quest: " or "Quest done: "
-        return { action = "toss", reason = verb .. table.concat(names, ", ") .. (#links > 2 and "..." or ""), questDone = true }
+        local label = table.concat(names, ", ") .. (#links > 2 and "..." or "")
+        local allGiven, allTools, allStarts = true, true, true
+        for _, link in ipairs(links) do
+            if not link.given or link.starts then allGiven = false end
+            if not (link.given or link.tool) or link.starts then allTools = false end
+            if not link.starts then allStarts = false end
+        end
+        -- Never auto-toss quest items that may still be needed by a later step
+        -- in a quest chain, are reusable tools/disguises, rare+, unique
+        -- non-starters, or tradeable. Flag them so the player decides.
+        local openFollowUp = not allStarts and findOpenFollowUp(links, ctx) or nil
+        if openFollowUp then
+            return {
+                action = "flag",
+                reason = "Quest done, but follow-up " .. questLabel(openFollowUp) .. " is still open",
+                chainOpen = true,
+            }
+        elseif allGiven then
+            return {
+                action = "flag",
+                reason = "Handed out by done quest: " .. label .. "; check if a follow-up needs it",
+                givenDone = true,
+            }
+        elseif allTools then
+            return {
+                action = "flag",
+                reason = "Tool for done quest: " .. label .. "; check if still needed",
+                toolDone = true,
+            }
+        elseif (item.quality or 0) >= Rules.QUALITY_RARE then
+            return {
+                action = "flag",
+                reason = "Quest done: " .. label .. "; rare+ item, check before tossing",
+                rareQuest = true,
+            }
+        elseif item.useText then
+            return {
+                action = "flag",
+                reason = "Quest done: " .. label .. "; usable item, check before tossing",
+                usableQuest = true,
+            }
+        elseif item.unique and not allStarts then
+            return {
+                action = "flag",
+                reason = "Quest done: " .. label .. "; unique item, check before tossing",
+                uniqueQuest = true,
+            }
+        elseif tradeable then
+            return {
+                action = "flag",
+                reason = "Quest done: " .. label .. "; tradeable, sell or give it away",
+                tradeable = true,
+            }
+        end
+        return { action = "toss", reason = "Quest done: " .. label, questDone = true }
     end
     local first = open[1]
     if first.starts and #open == 1 then
         -- A starter you can trade (crafting writs, BoE letters) is worth
         -- selling or giving away rather than only accepting.
-        local tradeable = not item.bound
         if openLow then
             return { action = "flag", reason = "Starts low-level quest " .. questLabel(first) .. ", you're " .. ctx.level, lowQuest = true, tradeable = tradeable }
         elseif tradeable then
@@ -228,7 +354,7 @@ local function set(list)
 end
 Rules.PROFICIENCY = {
     WARRIOR = { armor = set({ 1, 2, 3, 4, 6 }), weapon = set({ 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 15, 16, 18 }) },
-    PALADIN = { armor = set({ 1, 2, 3, 4, 6, 7 }), weapon = set({ 0, 1, 4, 5, 7, 8 }) },
+    PALADIN = { armor = set({ 1, 2, 3, 4, 6, 7 }), weapon = set({ 0, 1, 4, 5, 6, 7, 8 }) },
     HUNTER = { armor = set({ 1, 2, 3 }), weapon = set({ 0, 1, 2, 3, 6, 7, 8, 10, 13, 15, 16, 18 }) },
     ROGUE = { armor = set({ 1, 2 }), weapon = set({ 2, 3, 4, 7, 13, 15, 16, 18 }) },
     PRIEST = { armor = set({ 1 }), weapon = set({ 4, 10, 15, 19 }) },
@@ -238,8 +364,18 @@ Rules.PROFICIENCY = {
     DRUID = { armor = set({ 1, 2, 8 }), weapon = set({ 4, 5, 10, 13, 15 }) },
 }
 
+-- Soulbound dungeon/quest utility weapons carried in bags by classes that
+-- cannot equip them (e.g. Zul'Farrak gong mallets on Mages/Warlocks/Hunters).
+Rules.UNUSABLE_EXEMPT = {
+    [9240] = true, -- Mallet of Zul'Farrak
+    [9241] = true, -- Sacred Mallet
+}
+
 -- nil if the class can use it, else the type name it can't use.
 function Rules.Unusable(item, class)
+    if Rules.UNUSABLE_EXEMPT[item.id] then
+        return nil
+    end
     if item.classes and class and not item.classes[class] then
         return "class-restricted"
     end
@@ -298,10 +434,15 @@ function Rules.Status(item, verdict, ctx)
     elseif verdict then
         status = { action = verdict.action, reason = verdict.reason or "", source = "agent" }
         -- The agent never tosses a quest item on its own word: only when the
-        -- quest data confirms every quest it belongs to is done. Anything
-        -- else (needed, low-level, open, unknown) becomes a flag. Tradeable
-        -- quest starters and the other safeguards follow the same idea.
-        local guarded = rule and (rule.quest or rule.lowQuest or rule.openQuest or (rule.startsOpen and not rule.tradeable) or rule.inSet)
+        -- quest data confirms every quest it belongs to is done (and it isn't
+        -- handed-out, a tool, usable, unique, rare+, or part of an open chain).
+        -- Anything else becomes a flag. Tradeable quest starters and the other
+        -- safeguards follow the same idea.
+        local guarded = rule and (rule.quest or rule.lowQuest or rule.openQuest
+            or (rule.startsOpen and not rule.tradeable)
+            or rule.chainOpen or rule.givenDone or rule.toolDone
+            or rule.rareQuest or rule.usableQuest or rule.uniqueQuest
+            or rule.inSet)
         if status.action == "toss" and guarded then
             status = { action = "flag", reason = "Agent says toss, but: " .. rule.reason, source = "agent" }
         elseif status.action == "toss" and item.questItem and not (rule and (rule.questDone or rule.otherFaction)) then
@@ -381,6 +522,46 @@ function Rules.ToSell(items, statuses, limit, protected, noAgent)
         end
     end
     return list
+end
+
+-- Should an item appear in the post-turn-in / post-abandon "Quest leftovers"
+-- popup? Turned-in quests only surface items Packrat confirmed safe to toss;
+-- abandoned quests only surface plain, non-unique, non-usable drops that no
+-- other open or active quest needs.
+function Rules.IsQuestLeftover(item, status, questID, turnedIn, protected)
+    if not (item and status) or status.source == "protected" or Rules.IsProtected(item.id, { protected = protected }) then
+        return false
+    end
+    if (item.quality or 0) >= Rules.QUALITY_RARE or item.useText then
+        return false
+    end
+    local matched
+    for _, link in ipairs(item.questLinks or {}) do
+        if link.id == questID then
+            matched = link
+        end
+    end
+    if not matched then
+        return false
+    end
+    if turnedIn then
+        return status.action == "toss"
+    end
+    if status.action == "toss" then
+        return true
+    end
+    if status.action ~= "flag" or status.source == "manual" then
+        return false
+    end
+    if not item.questItem or item.startsQuest or item.unique or matched.given or matched.tool or matched.starts then
+        return false
+    end
+    for _, link in ipairs(item.questLinks or {}) do
+        if link.id ~= questID and (link.inLog or not link.done or link.repeatable) then
+            return false
+        end
+    end
+    return true
 end
 
 function Rules.Counts(items, statuses)

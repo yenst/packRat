@@ -327,22 +327,38 @@ check(bag[4] == nil, "auto-sold your own toss")
 check(ns.char.history[1].kind == "sold" and ns.char.history[1].id == 2589, "history records the sale")
 fire("MERCHANT_CLOSED")
 
--- Turn in Gahz'ridian: the prompt lists the detector it handed out
+-- Turn in Gahz'ridian: the handed-out detector is flagged (never auto-tossed
+-- or put in the leftovers prompt, because handed-out items may belong to a chain).
 for i, e in ipairs(log) do if e[5] == 3161 then table.remove(log, i) break end end
 doneQuests[3161] = true
 fire("QUEST_LOG_UPDATE")
 runTimers()
-check(_G.packRatPrompt and _G.packRatPrompt:IsShown(), "turn-in prompt shown")
-check(ns.statuses[9978].action == "toss", "detector tossable after turn-in: " .. ns.statuses[9978].reason)
+check(ns.statuses[9978].action == "flag", "detector flagged after turn-in: " .. ns.statuses[9978].reason)
+check(not (_G.packRatPrompt and _G.packRatPrompt:IsShown()), "prompt stays closed for handed-out quest items")
+
+-- Turn in a quest with a plain leftover drop (Marshal Windsor's Lost Information, 11464 for Alliance quest 4282):
+-- the prompt lists it and lets you delete it.
+bag[7] = { itemID = 11464, name = "Marshal Windsor's Lost Information", count = 1, quality = 1, classID = 12, price = 0 }
+byIDs[11464] = bag[7]
+log[#log + 1] = { "A Shred of Hope", false, false, 58, 4282, { "Marshal Windsor's Lost Information: 1/1" } }
+fire("QUEST_LOG_UPDATE")
+runTimers()
+check(ns.statuses[11464].action == "keep", "drop kept while A Shred of Hope is in the log")
+for i, e in ipairs(log) do if e[5] == 4282 then table.remove(log, i) break end end
+doneQuests[4282] = true
+fire("QUEST_LOG_UPDATE")
+runTimers()
+check(_G.packRatPrompt and _G.packRatPrompt:IsShown(), "turn-in prompt shown for plain leftover drop")
+check(ns.statuses[11464].action == "toss", "leftover drop tossable after turn-in: " .. ns.statuses[11464].reason)
 -- Delete from the prompt's first row
 local promptRow
 for _, f in ipairs(allFrames) do
     if rawget(f, "parent") == _G.packRatPrompt and rawget(f, "item") then promptRow = f end
 end
-check(promptRow and promptRow.item.id == 9978, "prompt row holds the detector")
+check(promptRow and promptRow.item.id == 11464, "prompt row holds the leftover drop")
 ns.DeleteSlot(promptRow.item, promptRow.item.slots[1])
 runTimers()
-check(bag[6] == nil, "detector deleted from the prompt")
+check(bag[7] == nil, "leftover drop deleted from the prompt")
 check(not _G.packRatPrompt:IsShown(), "prompt closes when nothing is left")
 check(ns.char.history[1].kind == "deleted", "history records the delete")
 

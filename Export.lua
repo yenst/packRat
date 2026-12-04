@@ -35,8 +35,11 @@ Export.INSTRUCTIONS = table.concat({
     "each quest needs) and the equipped gear. Quest items for active quests that are not gray are keep, never toss.",
     "Each item's `questLinks` comes from a quest database: state log = in the quest log, done = turned in,",
     "open = not started or abandoned. Never toss an item with a log or open quest link; Packrat turns quest-item",
-    "tosses into flags unless every linked quest is done. Items with no questLinks but questItem = true are unknown: flag.",
-    "handedOut = the quest gave the item when accepted; it is often not needed to finish. Quests the character's race or",
+    "tosses into flags unless every linked quest is done and the item is a plain leftover drop (handed-out, tool,",
+    "usable, unique, rare+, and chain-open quest items always stay flagged). Items with no questLinks but",
+    "questItem = true are unknown: flag. handedOut = the quest gave the item when accepted; it may still be needed",
+    "by later quests in the same chain (e.g. disguises, keys, attunement items) or be reusable, so flag rather than",
+    "toss unless certain. Quests the character's race or class can't take are already left out. Items with",
     "class can't take are already left out. Items with equipmentSets or neverToss are keep. `elsewhere` counts copies in the",
     "bank, mail and on alts; `bank` lists the bank (for context: verdicts only apply to `items`). pawnUpgrade = Pawn says",
     "it's an upgrade.",
@@ -77,7 +80,8 @@ local function exportLinks(links)
         out[#out + 1] = {
             id = link.id, title = link.title, level = link.level,
             state = link.inLog and "log" or link.done and "done" or "open",
-            repeatable = link.repeatable or nil, startsIt = link.starts or nil, handedOut = link.given or nil,
+            repeatable = link.repeatable or nil, startsIt = link.starts or nil,
+            handedOut = link.given or nil, tool = link.tool or nil,
         }
     end
     return out

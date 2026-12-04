@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.3
+
+- **Quest-chain safety fix (Onyxia attunement & other chains):** items handed out by a quest (like the Amulet of Draconic Subversion from *Emberstrife*) are now **flagged** instead of auto-tossed once that step is turned in, so Packrat never prompts you to delete an item still needed by later quests in the chain.
+- **Extra quest-item safeguards:** rare+ quest items, quest items with a `Use:` effect, unique non-starter quest items, quest tools, tradeable quest starters, and items with unfinished chain follow-ups stay **Flag** (and AI agent toss verdicts on them are downgraded to Flag too).
+- **Safer turn-in / abandon leftovers prompt:** turn-in prompts now list only plain confirmed leftover drops (never flagged or chain items), abandon prompts skip items any other quest still needs, and quests are rescanned before showing the popup.
+- **Gear & delete safeguards:** Paladins can now keep Polearms (added to Paladin weapon proficiencies), Mallet of Zul'Farrak and Sacred Mallet are never marked unusable on Mages/Warlocks/Hunters, and `DeleteSlot` enforces the never-toss list directly.
+- **Quest data builder:** fixed `REPEATABLE` flag handling in corrections, multi-quest item starters, separated `requiredSourceItems` tools, and added quest chain follow-up tracking.
+
 ## 1.0.2
 
 - **New look:** a low-poly amber rat head replaces the old icon, in game (bag button, minimap, window title, chat, addon list) and as the CurseForge logo.
