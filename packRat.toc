@@ -8,7 +8,7 @@
 ## X-Website: https://github.com/yenst/packRat
 ## IconTexture: Interface\AddOns\packRat\Media\icon
 ## SavedVariables: packRatDB
-## OptionalDeps: Baganator, Syndicator, EllesmereUI, RXPGuides, Pawn, LibDataBroker-1.1, LibDBIcon-1.0
+## OptionalDeps: Baganator, Syndicator, EllesmereUI, EllesmereUIBlizzardSkin, RXPGuides, Pawn, LibDataBroker-1.1, LibDBIcon-1.0
 
 embeds.xml
 

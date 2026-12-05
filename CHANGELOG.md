@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.4
+
+- **UI polish & EllesmereUI integration:**
+  - Registered with `EllesmereUI.RegisterSkin("packRat", ...)` and `OnLooksChanged` so Packrat windows, buttons, panels, close buttons, accent colors, and UI fonts track your live EllesmereUI theme automatically.
+  - Replaced `BackdropTemplate` with crisp 1-physical-pixel 4-strip borders and neutral dark surfaces, added item-rarity borders on item icons in the triage window and quest-leftovers prompt, added a slim 4px scrollbar to the triage list, and aligned window footer strips.
+
 ## 1.0.3
 
 - **Quest-chain safety fix (Onyxia attunement & other chains):** items handed out by a quest (like the Amulet of Draconic Subversion from *Emberstrife*) are now **flagged** instead of auto-tossed once that step is turned in, so Packrat never prompts you to delete an item still needed by later quests in the chain.

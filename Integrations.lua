@@ -33,13 +33,28 @@ local function buttonTooltip(tip)
 end
 
 local function makeButton(parent, size)
-    local button = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    local button = CreateFrame("Button", nil, parent)
     button:SetSize(size, size)
-    W.Skin(button, Theme.bgRaised)
     local icon = button:CreateTexture(nil, "ARTWORK")
     icon:SetPoint("TOPLEFT", 2, -2)
     icon:SetPoint("BOTTOMRIGHT", -2, 2)
     icon:SetTexture(ns.ICON)
+    button.icon = icon
+
+    local S = Theme.skin
+    local border
+    if S and S.Button then
+        S.Button(button, { "icon" })
+    else
+        local bg = button:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(unpack(Theme.bgRaised))
+        border = W.Border(button, Theme.borderControl, "BORDER")
+        local hover = button:CreateTexture(nil, "HIGHLIGHT")
+        hover:SetAllPoints()
+        hover:SetColorTexture(unpack(Theme.hoverWash))
+    end
+
     button.count = W.Text(button, 10, Theme.text, "RIGHT")
     W.SetFont(button.count, 10, "OUTLINE")
     button.count:SetPoint("BOTTOMRIGHT", 1, 0)
@@ -53,14 +68,18 @@ local function makeButton(parent, size)
             ns.Window.Toggle()
         end
     end)
-    button:SetScript("OnEnter", function(self)
-        self:SetBackdropBorderColor(unpack(Theme.accent))
+    button:HookScript("OnEnter", function(self)
+        if border then
+            border:SetColor(Theme.accent)
+        end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         buttonTooltip(GameTooltip)
         GameTooltip:Show()
     end)
-    button:SetScript("OnLeave", function(self)
-        self:SetBackdropBorderColor(unpack(Theme.border))
+    button:HookScript("OnLeave", function()
+        if border then
+            border:SetColor(Theme.borderControl)
+        end
         GameTooltip:Hide()
     end)
     ns.OnRefresh(function()

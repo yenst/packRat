@@ -20,10 +20,9 @@ local function buildRow(index)
     row:SetPoint("TOPLEFT", 12, -64 - (index - 1) * ROW_HEIGHT)
     row:SetPoint("TOPRIGHT", -12, -64 - (index - 1) * ROW_HEIGHT)
     row:EnableMouse(true)
-    row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(20, 20)
-    row.icon:SetPoint("LEFT", 2, 0)
-    row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    row.tile = W.IconTile(row, 20)
+    row.tile:SetPoint("LEFT", 2, 0)
+    row.icon = row.tile.icon
     row.delete = W.IconButton(row, 22, Theme.BUTTON.delete, "Del", function()
         return "Delete", "Destroy one stack of this item now. Can't be undone."
     end, function(self)
@@ -44,7 +43,7 @@ local function buildRow(index)
     end)
     row.keep:SetPoint("RIGHT", row.delete, "LEFT", -4, 0)
     row.name = W.Text(row, 12)
-    row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+    row.name:SetPoint("LEFT", row.tile, "RIGHT", 8, 0)
     row.name:SetPoint("RIGHT", row.keep, "LEFT", -8, 0)
     row:SetScript("OnEnter", function(self)
         local slot = self.item and self.item.slots[1]
@@ -59,18 +58,18 @@ local function buildRow(index)
 end
 
 local function build()
-    frame = W.Window("packRatPrompt", WIDTH, 120, "Quest leftovers")
+    frame = W.Window("packRatPrompt", WIDTH, 120, "Quest leftovers", { bottomBar = 26 })
     frame:ClearAllPoints()
     frame:SetPoint("TOP", UIParent, "TOP", 0, -140)
     frame.header = W.Text(frame, 12)
-    frame.header:SetPoint("TOPLEFT", 14, -42)
+    frame.header:SetPoint("TOPLEFT", 14, -40)
     frame.header:SetPoint("RIGHT", -14, 0)
     frame.rows = {}
     for i = 1, MAX_ROWS do
         frame.rows[i] = buildRow(i)
     end
     frame.hint = W.Text(frame, 11, Theme.muted)
-    frame.hint:SetPoint("BOTTOMLEFT", 14, 12)
+    frame.hint:SetPoint("BOTTOMLEFT", 14, 7)
     frame.hint:SetText("Delete removes one stack per click (WoW allows no more).")
     frame:HookScript("OnHide", function() wipe(entries) end)
 end
@@ -107,6 +106,7 @@ function Prompt.Update()
         if entry then
             local item = entry.item
             row.icon:SetTexture(item.icon or 134400)
+            row.tile:SetQuality(item.quality)
             row.name:SetText(Theme.QualityHex(item.quality) .. item.name .. "|r"
                 .. (item.count > 1 and (" x" .. item.count) or "") .. "  "
                 .. Theme.ActionText(entry.status.action) .. " " .. Theme.Hex(Theme.muted) .. entry.status.reason .. "|r")

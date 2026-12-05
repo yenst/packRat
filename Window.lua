@@ -51,12 +51,11 @@ local function buildRow(parent, index)
     hover:SetColorTexture(1, 1, 1, 0.04)
     hover:Hide()
 
-    row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(20, 20)
-    row.icon:SetPoint("LEFT", 4, 0)
-    row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    row.tile = W.IconTile(row, 20)
+    row.tile:SetPoint("LEFT", 4, 0)
+    row.icon = row.tile.icon
     row.name = W.Text(row, 12)
-    row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+    row.name:SetPoint("LEFT", row.tile, "RIGHT", 8, 0)
     row.name:SetWidth(190)
     row.badge = W.Text(row, 12, Theme.text, "CENTER")
     row.badge:SetPoint("LEFT", row.name, "RIGHT", 6, 0)
@@ -146,6 +145,7 @@ local function updateRow(row, item)
     local status = ns.statuses[item.id] or { action = "unsorted", reason = "", source = "none" }
     row.status = status
     row.icon:SetTexture(item.icon or 134400) -- question mark
+    row.tile:SetQuality(item.quality)
     row.name:SetText(Theme.QualityHex(item.quality) .. item.name .. "|r" .. (item.count > 1 and (Theme.Hex(Theme.muted) .. " x" .. item.count .. "|r") or ""))
     row.badge:SetText(Theme.ActionText(status.action))
     local reason = status.reason or ""
@@ -187,7 +187,7 @@ local function agentText()
 end
 
 local function build()
-    frame = W.Window("packRatWindow", WIDTH, HEIGHT, "Bag triage")
+    frame = W.Window("packRatWindow", WIDTH, HEIGHT, "Bag triage", { bottomBar = 48 })
 
     frame.summary = W.Text(frame, 12)
     frame.summary:SetPoint("TOPLEFT", 16, -42)
@@ -213,7 +213,7 @@ local function build()
         previous = button
     end
 
-    local list = W.Panel(frame, { 0, 0, 0, 0.35 })
+    local list = W.Panel(frame, "inset")
     list:SetPoint("TOPLEFT", 12, -LIST_TOP)
     list:SetPoint("BOTTOMRIGHT", -12, LIST_BOTTOM)
     list:EnableMouseWheel(true)
@@ -221,11 +221,18 @@ local function build()
         offset = math.max(0, math.min(math.max(0, #visible - ROWS), offset - delta * 3))
         Window.Update()
     end)
+    frame.scroll = W.ScrollBar(list, function(nextOffset)
+        offset = nextOffset
+        Window.Update()
+    end)
+    frame.scroll:SetPoint("TOPRIGHT", -3, -4)
+    frame.scroll:SetPoint("BOTTOMRIGHT", -3, 4)
     frame.empty = W.Text(list, 12, Theme.muted, "CENTER")
     frame.empty:SetPoint("CENTER")
     frame.rows = {}
     for i = 1, ROWS do
         frame.rows[i] = buildRow(list, i)
+        frame.rows[i]:SetPoint("TOPRIGHT", -12, -4 - (i - 1) * ROW_HEIGHT)
     end
     -- Top right, on the summary line: the footer is full of buttons.
     frame.scrollInfo = W.Text(frame, 12, Theme.muted, "RIGHT")
@@ -239,7 +246,7 @@ local function build()
     frame.history:SetPoint("RIGHT", frame.options, "LEFT", -4, 0)
 
     frame.export = W.Button(frame, "Export for agent", 130, 26, function() ns.ExportWindow.Open("export") end)
-    frame.export:SetPoint("BOTTOMLEFT", 12, 16)
+    frame.export:SetPoint("BOTTOMLEFT", 12, 11)
     frame.import = W.Button(frame, "Import reply", 100, 26, function() ns.ExportWindow.Open("import") end)
     frame.import:SetPoint("LEFT", frame.export, "RIGHT", 6, 0)
     frame.clear = W.Button(frame, "Clear", 60, 26, function()
@@ -253,7 +260,7 @@ local function build()
     end)
 
     frame.next = W.Button(frame, "Delete next", 220, 26, function() ns.DeleteNext() end)
-    frame.next:SetPoint("BOTTOMRIGHT", -12, 16)
+    frame.next:SetPoint("BOTTOMRIGHT", -12, 11)
     W.Tooltip(frame.next, function(tip)
         tip:AddLine("Delete the next tossed stack")
         tip:AddLine("One stack per click; WoW doesn't let addons delete in bulk.", 0.7, 0.7, 0.7, true)
@@ -283,6 +290,9 @@ function Window.Update()
     end
     visible = filtered()
     offset = math.max(0, math.min(offset, #visible - ROWS))
+    if frame.scroll then
+        frame.scroll:Update(offset, ROWS, #visible)
+    end
     for i, row in ipairs(frame.rows) do
         updateRow(row, visible[offset + i])
     end

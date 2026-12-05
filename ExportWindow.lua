@@ -35,16 +35,16 @@ local function runImport()
 end
 
 local function build()
-    window = W.Window("packRatExport", WIDTH, HEIGHT, "Agent")
+    window = W.Window("packRatExport", WIDTH, HEIGHT, "Agent", { bottomBar = 48 })
     window:SetFrameStrata("FULLSCREEN_DIALOG")
 
     window.hint = W.Text(window, 11, Theme.muted)
-    window.hint:SetPoint("TOPLEFT", 16, -42)
+    window.hint:SetPoint("TOPLEFT", 16, -40)
     window.hint:SetPoint("RIGHT", -16, 0)
 
-    local box = W.Panel(window, { 0, 0, 0, 0.5 })
-    box:SetPoint("TOPLEFT", 16, -64)
-    box:SetPoint("BOTTOMRIGHT", -16, 52)
+    local box = W.Panel(window, "input")
+    box:SetPoint("TOPLEFT", 16, -62)
+    box:SetPoint("BOTTOMRIGHT", -16, 56)
     local scroll = CreateFrame("ScrollFrame", nil, box)
     scroll:SetPoint("TOPLEFT", 8, -8)
     scroll:SetPoint("BOTTOMRIGHT", -8, 8)
@@ -83,7 +83,7 @@ local function build()
     window.edit = edit
 
     window.status = W.Text(window, 11)
-    window.status:SetPoint("BOTTOMLEFT", 16, 22)
+    window.status:SetPoint("BOTTOMLEFT", 16, 18)
     window.status:SetPoint("RIGHT", window, "RIGHT", -150, 0)
     window.action = W.Button(window, "", 120, 26, function()
         if mode == "import" then
@@ -93,11 +93,11 @@ local function build()
             edit:HighlightText()
         end
     end)
-    window.action:SetPoint("BOTTOMRIGHT", -16, 14)
+    window.action:SetPoint("BOTTOMRIGHT", -16, 11)
 end
 
 local function setTitle(title)
-    window.title:SetText(Theme.Hex(Theme.accent) .. ns.TITLE .. "|r" .. Theme.Hex(Theme.muted) .. "  ·  " .. title .. "|r")
+    window:SetTitle(title)
 end
 
 function ExportWindow.Update()
