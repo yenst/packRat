@@ -161,13 +161,22 @@ Theme.ACTION = {
 }
 
 -- Button icons: textures every client has (Classic Era and Forever).
-Theme.BUTTON = {
+local skinnedButtons = {
     lock = "Interface\\Buttons\\LockButton-Unlocked-Up",
     locked = "Interface\\Buttons\\LockButton-Locked-Up",
     keep = "Interface\\RaidFrame\\ReadyCheck-Ready",
     toss = "Interface\\Buttons\\UI-GroupLoot-Coin-Up",
     delete = "Interface\\Buttons\\UI-GroupLoot-Pass-Up",
 }
+
+local standaloneButtons = {}
+for key in pairs(skinnedButtons) do
+    standaloneButtons[key] = "Interface\\AddOns\\packRat\\Media\\Icons\\" .. key .. ".tga"
+end
+
+function Theme.ButtonIcons()
+    return Theme.skin and skinnedButtons or standaloneButtons
+end
 
 function Theme.ActionText(action)
     local a = Theme.ACTION[action] or Theme.ACTION.unsorted

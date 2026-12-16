@@ -61,7 +61,7 @@ local function buildRow(parent, index)
     row.badge:SetPoint("LEFT", row.name, "RIGHT", 6, 0)
     row.badge:SetWidth(40)
 
-    local B = Theme.BUTTON
+    local B = Theme.ButtonIcons()
     local function manual(action)
         return function(self)
             local item, status = self:GetParent().item, self:GetParent().status
@@ -157,7 +157,7 @@ local function updateRow(row, item)
     row.delete:EnableMouse(status.action == "toss")
     local locked = ns.IsProtected(item.id)
     row.lock:SetSelected(locked)
-    row.lock:SetIcon(locked and Theme.BUTTON.locked or Theme.BUTTON.lock, locked and "L!" or "L")
+    row.lock:SetIcon(locked and Theme.ButtonIcons().locked or Theme.ButtonIcons().lock, locked and "L!" or "L")
 end
 
 local function summaryText()

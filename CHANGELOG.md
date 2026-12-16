@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.5
+
+- New icons distinguish Keep, Toss and Delete and show whether an item is locked. The quest leftovers prompt uses the same Keep and Delete icons.
+
 ## 1.0.4
 
 - **UI polish & EllesmereUI integration:**

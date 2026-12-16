@@ -23,7 +23,7 @@ local function buildRow(index)
     row.tile = W.IconTile(row, 20)
     row.tile:SetPoint("LEFT", 2, 0)
     row.icon = row.tile.icon
-    row.delete = W.IconButton(row, 22, Theme.BUTTON.delete, "Del", function()
+    row.delete = W.IconButton(row, 22, Theme.ButtonIcons().delete, "Del", function()
         return "Delete", "Destroy one stack of this item now. Can't be undone."
     end, function(self)
         local item = self:GetParent().item
@@ -32,7 +32,7 @@ local function buildRow(index)
         end
     end)
     row.delete:SetPoint("RIGHT")
-    row.keep = W.IconButton(row, 22, Theme.BUTTON.keep, "K", function()
+    row.keep = W.IconButton(row, 22, Theme.ButtonIcons().keep, "K", function()
         return "Keep", "Keep this item and take it off the list."
     end, function(self)
         local item = self:GetParent().item
