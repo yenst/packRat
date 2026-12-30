@@ -202,6 +202,9 @@ Baganator = { API = {
     RequestItemButtonsRefresh = function() baganator.refreshes = baganator.refreshes + 1 end,
 } }
 
+-- tests/daylight.lua injects optional checks into the shared mock login.
+local daylight = ...
+if type(daylight) ~= "function" then daylight = nil end
 local ns = {}
 for line in io.lines("packRat.toc") do
     if line:match("%.lua$") then
@@ -375,4 +378,5 @@ SlashCmdList.PACKRAT("clear")
 SlashCmdList.PACKRAT("help")
 fire("QUEST_LOG_UPDATE")
 runTimers()
+if daylight then daylight(ns, broker, baganator) end
 print("smoke OK")

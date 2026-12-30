@@ -1,9 +1,6 @@
-local _, ns = ...
+local ADDON, ns = ...
 
--- Neutral dark surfaces, crisp pixel-perfect borders, and live EllesmereUI
--- integration via EllesmereUI.RegisterSkin. Works standalone with the same
--- clean EUI-inspired defaults when EllesmereUI is not loaded or skinning is
--- turned off.
+-- Standalone defaults. DaylightUI takes priority when both suites are loaded.
 local Theme = {
     bg = { 0.067, 0.067, 0.067, 0.97 },
     barBg = { 0, 0, 0, 0.50 },
@@ -45,6 +42,51 @@ local function notifyListeners()
     for i = 1, #listeners do
         pcall(listeners[i])
     end
+end
+
+-- Some widgets retain a color table between refreshes.
+local function setColor(dst, src)
+    local r, g, b = readColor(src)
+    if r then
+        dst[1], dst[2], dst[3], dst[4] = r, g, b, src[4] or 1
+    end
+end
+
+local function syncDaylight()
+    local api = Theme.daylight
+    local font = api.Font()
+    if type(font) == "string" and font ~= "" then Theme.font = font end
+    Theme.fontFlags, Theme.fontShadow = "", true
+    setColor(Theme.accent, { api.Accent() })
+    local ink = api.Colors and api.Colors() or {}
+    setColor(Theme.text, ink.TEXT)
+    setColor(Theme.muted, ink.LABEL)
+    setColor(Theme.warn, ink.WARN)
+    setColor(Theme.bad, ink.BAD)
+    local c = api.CardColors and api.CardColors() or {}
+    setColor(Theme.bg, c.window)
+    setColor(Theme.bgRaised, c.control)
+    setColor(Theme.bgHover, c.controlHover)
+    setColor(Theme.inset, c.card)
+    setColor(Theme.input, c.stage)
+    setColor(Theme.border, c.cardEdge)
+    setColor(Theme.borderControl, c.cardLit)
+    setColor(Theme.hairline, c.line)
+    notifyListeners()
+end
+
+local function registerDaylight()
+    if Theme.daylight then return true end
+    local api = type(_G.DaylightUI) == "table" and _G.DaylightUI.API
+    if not (type(api) == "table" and api.major == 1 and type(api.Accent) == "function" and type(api.Font) == "function") then
+        return false
+    end
+    Theme.daylight, Theme.ellesmere, Theme.skin = api, false, nil
+    if api.On then
+        api.On("StyleChanged", syncDaylight, ADDON)
+        api.On("Login", syncDaylight, ADDON)
+    end
+    return true
 end
 
 local function syncFromSkin(S)
@@ -104,10 +146,12 @@ local function syncFromCore()
 end
 
 local function onSkinReady(S)
+    if Theme.daylight then return end
     Theme.skin = S
     syncFromSkin(S)
     if type(S.OnLooksChanged) == "function" then
         S.OnLooksChanged(function()
+            if Theme.daylight then return end
             syncFromSkin(S)
             notifyListeners()
         end)
@@ -122,7 +166,7 @@ function Theme.OnChange(fn)
 end
 
 function Theme.RegisterSkin()
-    if skinRegistered then
+    if registerDaylight() or skinRegistered then
         return
     end
     local eui = _G.EllesmereUI
@@ -134,6 +178,7 @@ end
 
 function Theme.Load()
     Theme.RegisterSkin()
+    if Theme.daylight then return syncDaylight() end
     if Theme.skin then
         syncFromSkin(Theme.skin)
     else

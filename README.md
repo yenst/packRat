@@ -52,7 +52,8 @@ For each item, the first of these that applies wins:
   - Flag / Toss / Use icons in an item corner;
   - the junk plugin;
   - the upgrade arrow on gear Packrat says to use.
-- **Minimap button and LDB feed** (Titan Panel, ElvUI / EllesmereUI data bars): "Toss 5 Flag 3 1g 20s". Without Baganator there's also a floating button.
+- **DaylightUI** supplies the active font, accent, window styling and launcher controls. Baganator keeps its backpack button and item verdicts. If Baganator is absent, use `/dui unlock` to move the floating button. Daylight takes priority if both UI suites are enabled. Both are optional.
+- **Minimap button and LDB feed** (DaylightUI data texts, Titan Panel, ElvUI and EllesmereUI data bars): "Toss 5 Flag 3 1g 20s". Without Baganator there's also a floating button.
 - **Tooltips:** a "Packrat: Toss — reason" line on items.
 - **Key bindings** (Key Bindings → Packrat): open the window, delete next, never-toss the item under the mouse.
 
@@ -69,6 +70,7 @@ tools/install.sh          # symlink the repo into AddOns/packRat for every Forev
 tools/install.sh --copy   # copy the addon files instead
 lua5.1 tests/run.lua      # rules, export, reply parsing, quest data
 lua5.1 tests/smoke.lua    # whole addon against a mocked WoW API
+lua5.1 tests/daylight.lua # same walkthrough with optional DaylightUI integration
 lua5.1 tools/build-questdata.lua ~/path/to/QuestieDB Forever > QuestData.lua   # refresh the quest data
 ```
 

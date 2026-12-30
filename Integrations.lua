@@ -33,7 +33,8 @@ local function buttonTooltip(tip)
 end
 
 local function makeButton(parent, size)
-    local button = CreateFrame("Button", nil, parent)
+    local native = Theme.daylight and Theme.daylight.Button
+    local button = native and native(parent, "", size) or CreateFrame("Button", nil, parent)
     button:SetSize(size, size)
     local icon = button:CreateTexture(nil, "ARTWORK")
     icon:SetPoint("TOPLEFT", 2, -2)
@@ -45,7 +46,7 @@ local function makeButton(parent, size)
     local border
     if S and S.Button then
         S.Button(button, { "icon" })
-    else
+    elseif not native then
         local bg = button:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
         bg:SetColorTexture(unpack(Theme.bgRaised))
@@ -148,6 +149,9 @@ end
 
 local function setupFloating()
     local button = makeButton(UIParent, 32)
+    local api = Theme.daylight
+    local mover = api and api.For and api.For("packRat")
+    local home = {}
     button:SetFrameStrata("MEDIUM")
     button:SetMovable(true)
     button:SetClampedToScreen(true)
@@ -156,7 +160,12 @@ local function setupFloating()
     button:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         local point, _, relPoint, x, y = self:GetPoint()
-        ns.db.settings.buttonPos = { point, relPoint, x, y }
+        local scale = mover and self:GetScale() or 1
+        ns.db.settings.buttonPos = { point, relPoint, x * scale, y * scale }
+        if mover then
+            home[1], home[3], home[4], home[5] = point, relPoint, x * scale, y * scale
+            if mover.SaveMover then mover.SaveMover("button") end
+        end
     end)
     local pos = ns.db.settings.buttonPos
     if pos then
@@ -164,10 +173,18 @@ local function setupFloating()
     else
         button:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -260, 120)
     end
-    ns.OnRefresh(function()
-        button:SetShown(ns.db.settings.floatingButton)
-    end)
-    button:SetShown(ns.db.settings.floatingButton)
+    if mover and mover.RegisterMover then
+        home[1], home[2], home[3], home[4], home[5] = button:GetPoint()
+        if not mover.RegisterMover(button, "button", "Packrat", home) then mover = nil end
+    else
+        mover = nil
+    end
+    local function refresh()
+        button:SetShown(ns.db.settings.floatingButton or (mover and api.IsUnlocked and api.IsUnlocked()) or false)
+    end
+    if mover and api.On then api.On("UnlockChanged", refresh, "packRat") end
+    ns.OnRefresh(refresh)
+    refresh()
 end
 
 -- Tooltips --------------------------------------------------------------------

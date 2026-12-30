@@ -121,11 +121,15 @@ local function setBorderColor(target, r, g, b, a)
         r, g, b, a = r[1], r[2], r[3], r[4]
     end
     a = a or 1
+    if Theme.daylight and not rawget(target, "border") then
+        target.border = W.Border(target, { r, g, b, a }, "OVERLAY")
+        return
+    end
     if target.border and target.border.SetColor then
         target.border:SetColor(r, g, b, a)
         return
     end
-    local eui = _G.EllesmereUI
+    local eui = not Theme.daylight and _G.EllesmereUI
     local pp = eui and (eui.PanelPP or eui.PP)
     if pp and pp.SetBorderColor then
         pp.SetBorderColor(target, r, g, b, a)
@@ -157,7 +161,7 @@ end
 local function applyTextFont(fs, size, explicitFlags)
     local flags = explicitFlags ~= nil and explicitFlags or (Theme.fontFlags or "")
     local useShadow = flags == "" and Theme.fontShadow ~= false
-    local eui = _G.EllesmereUI
+    local eui = not Theme.daylight and _G.EllesmereUI
     if eui and type(eui.PrimeFontShadow) == "function" then
         pcall(eui.PrimeFontShadow, fs, useShadow)
     end
@@ -223,6 +227,18 @@ end
 
 -- Panels & icon tiles -------------------------------------------------------
 
+-- Daylight owns the shell. Keep our content, click handlers and dimensions.
+local function daylightShell(frame, window)
+    local skin = Theme.daylight.Skin
+    local options = window and { window = true } or { borderPx = 1, noBevel = true }
+    local function redraw()
+        if (frame:GetWidth() or 0) > 0 and (frame:GetHeight() or 0) > 0 then skin(frame, options) end
+    end
+    frame:HookScript("OnSizeChanged", redraw)
+    Theme.OnChange(redraw)
+    redraw()
+end
+
 local PANEL_STYLES = {
     inset = { bg = "inset", border = "border", eui = { inset = true } },
     raised = { bg = "bgRaised", border = "border", eui = {} },
@@ -241,7 +257,9 @@ function W.Panel(parent, styleOrBg, borderColor)
 
     local spec = type(styleOrBg) == "string" and PANEL_STYLES[styleOrBg] or nil
     local S = Theme.skin
-    if S and spec and spec.eui and not borderColor then
+    if Theme.daylight and Theme.daylight.Skin and spec and spec.eui and not borderColor then
+        daylightShell(bgFrame, false)
+    elseif S and spec and spec.eui and not borderColor then
         S.Panel(bgFrame, spec.eui)
     else
         local fill = (spec and Theme[spec.bg])
@@ -279,8 +297,8 @@ end
 -- Buttons -------------------------------------------------------------------
 
 local function paintButton(button)
-    if Theme.skin and button._euiSkinned then
-        button.text:SetTextColor(unpack(button.selected and Theme.accent or Theme.text))
+    if button._suiteSkinned then
+        button.caption:SetTextColor(unpack(button.selected and Theme.accent or Theme.text))
         if button.selBar then
             button.selBar:SetColorTexture(Theme.accent[1], Theme.accent[2], Theme.accent[3], 0.9)
             button.selBar:SetShown(button.selected)
@@ -290,18 +308,19 @@ local function paintButton(button)
     local lit = button.selected or button.hover
     button.bg:SetColorTexture(unpack(button.selected and Theme.bgHover or Theme.bgRaised))
     button.border:SetColor(unpack(lit and (button.selected and Theme.accent or Theme.muted) or Theme.borderControl))
-    button.text:SetTextColor(unpack(button.selected and Theme.accent or Theme.text))
+    button.caption:SetTextColor(unpack(button.selected and Theme.accent or Theme.text))
 end
 
 function W.Button(parent, label, width, height, onClick)
-    local button = CreateFrame("Button", nil, parent)
+    local native = Theme.daylight and Theme.daylight.Button
+    local button = native and native(parent, "", height or 22) or CreateFrame("Button", nil, parent)
     button.disabled, button.selected, button.hover = false, false, false
     button:SetSize(width, height or 22)
 
     local S = Theme.skin
-    if S then
-        S.Button(button)
-        button._euiSkinned = true
+    button._suiteSkinned = native ~= nil or S ~= nil
+    if button._suiteSkinned then
+        if S then S.Button(button) end
         local overlay = CreateFrame("Frame", nil, button)
         overlay:SetAllPoints()
         if button.GetFrameLevel and overlay.SetFrameLevel then
@@ -318,9 +337,10 @@ function W.Button(parent, label, width, height, onClick)
         button.hoverTex = makeSolid(button, "HIGHLIGHT", Theme.hoverWash)
     end
 
-    button.text = W.Text(button, 12, Theme.text, "CENTER")
-    button.text:SetPoint("CENTER")
-    button.text:SetText(label)
+    button.caption = W.Text(button, 12, Theme.text, "CENTER")
+    if not native then button.text = button.caption end
+    button.caption:SetPoint("CENTER")
+    button.caption:SetText(label)
 
     button:HookScript("OnEnter", function(self)
         self.hover = true
@@ -344,7 +364,7 @@ function W.Button(parent, label, width, height, onClick)
         paintButton(self)
     end
     function button:SetLabel(text)
-        self.text:SetText(text)
+        self.caption:SetText(text)
     end
     trackedAccents[#trackedAccents + 1] = function()
         paintButton(button)
@@ -354,7 +374,8 @@ function W.Button(parent, label, width, height, onClick)
 end
 
 function W.IconButton(parent, size, texture, fallback, tooltip, onClick)
-    local button = CreateFrame("Button", nil, parent)
+    local native = Theme.daylight and Theme.daylight.Button
+    local button = native and native(parent, "", size) or CreateFrame("Button", nil, parent)
     button.disabled, button.selected, button.hover = false, false, false
     button:SetSize(size, size)
 
@@ -365,8 +386,7 @@ function W.IconButton(parent, size, texture, fallback, tooltip, onClick)
     local S = Theme.skin
     if S then
         S.Button(button, { "icon" })
-        button._euiSkinned = true
-    else
+    elseif not native then
         button.bg = makeSolid(button, "BACKGROUND", Theme.bgRaised)
         button.border = W.Border(button, Theme.borderControl, "BORDER")
         button.hoverTex = makeSolid(button, "HIGHLIGHT", Theme.hoverWash)
@@ -396,7 +416,7 @@ function W.IconButton(parent, size, texture, fallback, tooltip, onClick)
         selBar:SetShown(self.selected)
         selWash:SetColorTexture(Theme.accent[1], Theme.accent[2], Theme.accent[3], 0.12)
         selWash:SetShown(self.selected)
-        if not self._euiSkinned and self.border then
+        if not S and not native and self.border then
             self.border:SetColor(unpack(self.selected and Theme.accent or (self.hover and Theme.muted or Theme.borderControl)))
         end
     end
@@ -632,6 +652,11 @@ end
 -- Window --------------------------------------------------------------------
 
 local function buildCloseButton(bar, frame)
+    if Theme.daylight and Theme.daylight.Close then
+        local button = Theme.daylight.Close(bar, function() frame:Hide() end, 22)
+        button:SetPoint("RIGHT", -2, 0)
+        return button
+    end
     local close = CreateFrame("Button", nil, bar)
     close:SetSize(22, 22)
     close:SetPoint("RIGHT", -2, 0)
@@ -678,7 +703,9 @@ function W.Window(globalName, width, height, title, opts)
 
     local bottomBar = opts and opts.bottomBar or nil
     local S = Theme.skin
-    if S and S.Shell then
+    if Theme.daylight and Theme.daylight.Skin then
+        daylightShell(frame, true)
+    elseif S and S.Shell then
         S.Shell(frame, bottomBar and { bottomBar = bottomBar } or nil)
     else
         makeSolid(frame, "BACKGROUND", Theme.bg, -8)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.6
+
+- packRat follows DaylightUI’s font, colors and window controls. Add its data text to see bag verdicts at a glance.
+- Baganator keeps the backpack button and item verdicts. Without Baganator, use `/dui unlock` to place the floating button.
+
 ## 1.0.5
 
 - New icons distinguish Keep, Toss and Delete and show whether an item is locked. The quest leftovers prompt uses the same Keep and Delete icons.

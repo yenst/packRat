@@ -72,6 +72,7 @@ function Broker.Build()
         icon:Register(ICON_NAME, dataObject, ns.db.minimap)
     end
     ns.OnRefresh(Broker.Update)
+    Theme.OnChange(Broker.Update)
     Broker.Update()
 end
 
